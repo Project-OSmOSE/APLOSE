@@ -2201,13 +2201,13 @@ files = [
 
 [[package]]
 name = "metadatax"
-version = "1.0.7"
+version = "1.0.8"
 description = "PAM acquisition metadata"
 optional = false
 python-versions = ">=3.12,<3.14"
 groups = ["main"]
 files = [
-    {file = "v1.0.7.tar.gz", hash = "sha256:6525c547cc27403a8727483076971db9b5cd6a634a17b9cfc538e865a672965d"},
+    {file = "v1.0.8.tar.gz", hash = "sha256:80d04a3dcb0fc76b3fc4e37f82bdb6bbdcd2061a4ee505ee3d2d8913523602ac"},
 ]
 
 [package.dependencies]
@@ -2227,7 +2227,7 @@ python-dotenv = ">=1.0.1,<2.0.0"
 
 [package.source]
 type = "url"
-url = "https://github.com/PAM-Standardization/metadatax/archive/refs/tags/v1.0.7.tar.gz"
+url = "https://github.com/PAM-Standardization/metadatax/archive/refs/tags/v1.0.8.tar.gz"
 
 [[package]]
 name = "mistune"
@@ -4054,4 +4054,4 @@ brotli = ["brotli"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.14"
-content-hash = "16f2cebcfbec8d54be180a2d29aec48b182bdd8a653ff4749b21d4134c377801"
+content-hash = "873d7c461d4b23502247b2cd1763364d1d6052e613680d31cee97721ef7ff529"
