@@ -1,6 +1,7 @@
 """API data spectrogram analysis administration"""
 
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import QuerySet
 from django_extension.admin import ExtendedModelAdmin
 
@@ -14,13 +15,16 @@ def store_paths(analysis: SpectrogramAnalysis):
     # Only process one analysis
 
     if analysis.legacy:
-        for relation in analysis.spectrogram_relations.filter(
-            spectrogram_path__isnull=True
-        ):
+        relations = list(
+            analysis.spectrogram_relations.filter(spectrogram_path__isnull=True)
+        )
+        for relation in relations:
             paths = relation.get_legacy_paths()
             relation.audio_path = paths["audio"]
             relation.spectrogram_path = paths["spectrogram"]
-            relation.save()
+        analysis.spectrogram_relations.model.objects.bulk_update(
+            relations, ["audio_path", "spectrogram_path"], batch_size=1000
+        )
         return
 
     # pylint: disable=protected-access
@@ -28,19 +32,29 @@ def store_paths(analysis: SpectrogramAnalysis):
     if not spectro_dataset:
         raise Exception(f"Cannot found spectro_dataset for analysis: {analysis}")
 
+    relations_by_dates = {}
+    for relation in analysis.spectrogram_relations.select_related(
+        "spectrogram"
+    ).order_by("pk"):
+        key = (relation.spectrogram.start, relation.spectrogram.end)
+        relations_by_dates.setdefault(key, relation)
+
+    to_update = []
     for spectro_data in spectro_dataset.data:
-        spectrogram_relation = analysis.spectrogram_relations.filter(
-            spectrogram__start=spectro_data.begin,
-            spectrogram__end=spectro_data.end,
-        ).first()
-        if not spectrogram_relation:
+        relation = relations_by_dates.get((spectro_data.begin, spectro_data.end))
+        if relation is None:
             continue
-        paths = spectrogram_relation.get_paths(
+        paths = relation.get_paths(
             spectro_data=spectro_data, spectro_dataset=spectro_dataset
         )
-        spectrogram_relation.audio_path = paths["audio"]
-        spectrogram_relation.spectrogram_path = paths["spectrogram"]
-        spectrogram_relation.save()
+        relation.audio_path = paths["audio"]
+        relation.spectrogram_path = paths["spectrogram"]
+        to_update.append(relation)
+
+    with transaction.atomic():
+        analysis.spectrogram_relations.model.objects.bulk_update(
+            to_update, ["audio_path", "spectrogram_path"], batch_size=1000
+        )
 
 
 @admin.register(SpectrogramAnalysis)
