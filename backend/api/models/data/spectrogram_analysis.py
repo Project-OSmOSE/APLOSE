@@ -199,40 +199,46 @@ class SpectrogramAnalysis(AbstractAnalysis, models.Model):
     @transaction.atomic
     def add_spectrograms(self, spectrograms: list["Spectrogram"]):
         """Add spectrogram objects to current analysis"""
-        existing_spectrograms = []
-        new_spectrograms = []
-        dataset_spectrograms = self.spectrograms.model.objects.filter(
-            analysis__dataset=self.dataset
-        )
 
+        def key_of(s: "Spectrogram"):
+            # Natural key used to detect already existing spectrograms
+            return s.filename, s.format_id, s.start, s.end
+
+        # One query to load every spectrogram already known for this dataset
+        existing_by_key = {
+            key_of(s): s
+            for s in self.spectrograms.model.objects.filter(
+                analysis__dataset=self.dataset
+            ).distinct()
+        }
+
+        # Split into already persisted and new spectrograms
+        to_link: dict[tuple, "Spectrogram"] = {}
+        to_create: dict[tuple, "Spectrogram"] = {}
         for s in spectrograms:
-            params = {
-                "filename": s.filename,
-                "format": s.format,
-                "start": s.start,
-                "end": s.end,
-            }
-            if dataset_spectrograms.filter(**params).exists():
-                existing_spectrograms.append(
-                    dataset_spectrograms.filter(**params).first()
-                )
+            key = key_of(s)
+            if key in to_link or key in to_create:
+                continue
+            if s.pk is not None:
+                to_link[key] = s
+            elif key in existing_by_key:
+                to_link[key] = existing_by_key[key]
             else:
-                new_spectrograms.append(s)
+                to_create[key] = s
 
-        new_spectrograms: list[
-            "Spectrogram"
-        ] = self.spectrograms.model.objects.bulk_create(
-            new_spectrograms, ignore_conflicts=True
+        created = self.spectrograms.model.objects.bulk_create(
+            list(to_create.values()), batch_size=1000
         )
-        spectrogram_analysis_rel = []
-        spectrograms = existing_spectrograms + new_spectrograms
-        for spectrogram in spectrograms:
-            spectrogram.save()
-            spectrogram_analysis_rel.append(
-                self.spectrograms.through(spectrogram=spectrogram, analysis=self)
-            )
 
-        self.spectrograms.through.objects.bulk_create(spectrogram_analysis_rel)
+        # Link every spectrogram to this analysis
+        self.spectrograms.through.objects.bulk_create(
+            [
+                self.spectrograms.through(spectrogram=s, analysis=self)
+                for s in [*to_link.values(), *created]
+            ],
+            batch_size=1000,
+            ignore_conflicts=True,
+        )
 
         self.update_dates()
 
