@@ -30,6 +30,7 @@ from backend.api.models import (
     AnnotationTask,
     AnnotationComment,
     Annotation,
+    AcousticFeatures,
 )
 from backend.api.models import (
     SpectrogramAnalysis,
@@ -233,7 +234,13 @@ def _get_annotations_for_report(
             ),
             signal_steps_count=F("acoustic_features__steps_count"),
             signal_has_harmonics=F("acoustic_features__has_harmonics"),
-            signal_trend=F("acoustic_features__trend"),
+            signal_trend=Case(
+                *[
+                    When(acoustic_features__trend=item.value, then=Value(item.name))
+                    for item in AcousticFeatures.SignalTrend
+                ],
+                output_field=models.CharField(),
+            ),
             signal_sidebands=F("acoustic_features__has_sidebands"),
             signal_subharmonics=F("acoustic_features__has_subharmonics"),
             signal_frequency_jumps=signal_frequency_jumps_query,
